@@ -50,6 +50,7 @@ public partial class App : Application {
                         //System.Diagnostics.Debug.WriteLine("Erro: ServiceProvider da janela não pôde ser obtido para inicialização do DatabaseService.");
                     }
                 } catch (Exception ex) {
+                    System.Diagnostics.Debug.WriteLine($"[App] Erro: {ex.Message}");
                     //System.Diagnostics.Debug.WriteLine($"Erro na inicialização/sincronização inicial: {ex.Message}");
                 }
             }

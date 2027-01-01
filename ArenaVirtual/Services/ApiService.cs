@@ -13,15 +13,18 @@ namespace ArenaVirtual.Services {
     public class ApiService {
         private readonly HttpClient _httpClient;
 
-        private const string AzureBaseUrl = "https://arenavirtualapi-cvghgbcgdqfbdhha.canadacentral-01.azurewebsites.net/";
+        // Teste local: API rodando no PC com "dotnet run" (porta 5067).
+        // Quando for publicar, trocar pela URL da API hospedada (ex.: Railway ou Render).
+        // URL antiga do Azure: https://arenavirtualapi-cvghgbcgdqfbdhha.canadacentral-01.azurewebsites.net/
+        private const string BaseUrl = "http://localhost:5067/";
 
         public ApiService() {
-            Console.WriteLine($"[ApiService] Ambiente Nuvem detectado → usando Azure: {AzureBaseUrl}");
+            Console.WriteLine($"[ApiService] Usando API: {BaseUrl}");
 
             var handler = new HttpClientHandler();
 
             _httpClient = new HttpClient(handler) {
-                BaseAddress = new Uri(AzureBaseUrl)
+                BaseAddress = new Uri(BaseUrl)
             };
 
             Console.WriteLine($"[ApiService] Base URL configurada: {_httpClient.BaseAddress}");
@@ -59,7 +62,10 @@ namespace ArenaVirtual.Services {
 
         public async Task<Dictionary<string, Dictionary<string, int>>> PostDataAsync<T>(string typeName, T data) {
             try {
-                var response = await _httpClient.PostAsJsonAsync("api/data/sync", data);
+                // A API exige o parâmetro lastSyncTime (DateTime obrigatório) na URL.
+                // Sem ele, a API responde 400 antes de executar o método.
+                var lastSyncTime = DateTime.UtcNow.AddYears(-10).ToString("o");
+                var response = await _httpClient.PostAsJsonAsync($"api/data/sync?lastSyncTime={lastSyncTime}", data);
                 response.EnsureSuccessStatusCode();
 
                 var responseContent = await response.Content.ReadAsStringAsync();
@@ -71,6 +77,9 @@ namespace ArenaVirtual.Services {
                 );
             } catch (HttpRequestException ex) {
                 Console.WriteLine($"[ApiService] Falha na requisição (UPLOAD {typeName}): {ex.Message}");
+                throw;
+            } catch (Exception ex) {
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Erro: {ex.Message}");
                 throw;
             }
         }

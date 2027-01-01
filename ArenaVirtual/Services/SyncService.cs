@@ -56,7 +56,9 @@ public class SyncService {
     }
 
     public async Task SyncAsync(IProgress<string> progress) {
-        if (_isSyncing) return;
+        if (_isSyncing) {
+            return;
+        }
         _isSyncing = true;
         try {
             progress?.Report("Iniciando sincronização...");
@@ -86,6 +88,7 @@ public class SyncService {
             }
         }
 
+
         if (!allItems.Any()) {
             progress?.Report("Nenhum dado para enviar.");
             return;
@@ -105,7 +108,9 @@ public class SyncService {
         // O tipo de retorno de PostDataAsync foi alterado para Dictionary<string, Dictionary<string, int>>
         var idMappings = await _apiService.PostDataAsync("AllUploads", allUploads);
 
-        if (idMappings == null) return;
+        if (idMappings == null) {
+            return;
+        }
 
         foreach (var type in _uploadOrder) {
             if (idMappings.TryGetValue(type.Name, out var mappingRaw)) {
@@ -196,7 +201,7 @@ public class SyncService {
     }
 
     private async Task DownloadChangesAsync(IProgress<string> progress) {
-        var lastSyncTime = Preferences.Get("LastSyncTime", DateTime.MinValue);
+        var lastSyncTime = Preferences.Get("LastSyncTime_v2", DateTime.MinValue);
         progress?.Report("Buscando todas as atualizações no servidor...");
 
         var updates = await _apiService.GetAllUpdatesAsync(lastSyncTime);
@@ -234,7 +239,7 @@ public class SyncService {
             }
         }
 
-        Preferences.Set("LastSyncTime", DateTime.UtcNow);
+        Preferences.Set("LastSyncTime_v2", DateTime.UtcNow);
         progress?.Report("Sincronização de download concluída.");
     }
 

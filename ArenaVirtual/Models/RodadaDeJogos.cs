@@ -1,12 +1,15 @@
-﻿using System.Collections.ObjectModel;
-using System.Collections.Generic;
+﻿using System;
 
-namespace ArenaVirtual.Models 
+namespace ArenaVirtual.Models
 {
-    public class RodadaDeJogos : ObservableCollection<Jogo>, ISyncable {
-        public string NomeRodada { get; set; } 
+    // Entidade simples (não é coleção). Os jogos ficam ligados à rodada pelo número
+    // (Jogo.Rodada), e o app guarda os jogos por rodada no JogoService.
+    // Herdar de ObservableCollection<Jogo> fazia o SQLite tentar mapear o indexador
+    // this[int] (tipo Jogo) e a tabela RodadaDeJogos nunca era criada.
+    public class RodadaDeJogos : ISyncable {
+        public string NomeRodada { get; set; } = string.Empty;
 
-        public RodadaDeJogos(string nomeRodada, IEnumerable<Jogo> jogos) : base(jogos) {
+        public RodadaDeJogos(string nomeRodada) {
             NomeRodada = nomeRodada;
         }
         public int Id { get; set; }

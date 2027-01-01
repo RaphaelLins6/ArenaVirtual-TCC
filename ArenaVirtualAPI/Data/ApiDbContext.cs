@@ -1,7 +1,17 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using ArenaVirtualAPI.Models;
 
 namespace ArenaVirtualAPI.Data {
+    // O Npgsql só aceita DateTime com Kind=Utc em colunas timestamptz.
+    // O app envia datas com Kind=Unspecified (horário escolhido pelo usuário).
+    // Este conversor mantém o mesmo horário e apenas marca como UTC (sem converter).
+    public class DateTimeUtcConverter : ValueConverter<DateTime, DateTime> {
+        public DateTimeUtcConverter() : base(
+            v => DateTime.SpecifyKind(v, DateTimeKind.Utc),
+            v => DateTime.SpecifyKind(v, DateTimeKind.Utc)) { }
+    }
+
     public class ApiDbContext : DbContext {
         public ApiDbContext(DbContextOptions<ApiDbContext> options) : base(options) {
         }
@@ -18,6 +28,11 @@ namespace ArenaVirtualAPI.Data {
         public DbSet<AvaliacaoArbitro> AvaliacoesArbitros { get; set; }
         public DbSet<CampanhaPatrocinio> CampanhasPatrocinios { get; set; }
         public DbSet<PropostaPatrocinio> PropostasPatrocinio { get; set; }
+
+        // Aplica o conversor a todas as propriedades DateTime do modelo (inclusive DateTime?).
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) {
+            configurationBuilder.Properties<DateTime>().HaveConversion<DateTimeUtcConverter>();
+        }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder) {
             modelBuilder.Entity<Campeonato>()
