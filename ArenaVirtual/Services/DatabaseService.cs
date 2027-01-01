@@ -573,16 +573,16 @@ namespace ArenaVirtual.Services {
         // em memória, evitando a tradução da consulta. Usado no caminho de sincronização.
         // --- FILTRO EM MEMÓRIA ---
         // sqlite-net não traduz comparações com Guid dentro do Where, então buscamos a tabela e filtramos na memória.
-        private async Task<List<T>> FiltrarAsync<T>(Func<T, bool> predicado) where T : class, new() {
+        private async Task<List<T>> FiltrarAsync<T>(Func<T, bool> predicado) where T : new() {
             var itens = await _database.Table<T>().ToListAsync();
             return itens.Where(predicado).ToList();
         }
 
-        private async Task<T?> PrimeiroAsync<T>(Func<T, bool> predicado) where T : class, new() {
+        private async Task<T?> PrimeiroAsync<T>(Func<T, bool> predicado) where T : new() {
             return (await FiltrarAsync(predicado)).FirstOrDefault();
         }
 
-        private async Task<int> DeletarFiltradoAsync<T>(Func<T, bool> predicado) where T : class, new() {
+        private async Task<int> DeletarFiltradoAsync<T>(Func<T, bool> predicado) where T : new() {
             var itens = await FiltrarAsync(predicado);
             foreach (var item in itens) {
                 await _database.DeleteAsync(item);
