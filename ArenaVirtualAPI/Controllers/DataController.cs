@@ -26,7 +26,7 @@ public class DataController : ControllerBase {
             var allUpdates = await _backendSyncService.SyncDataAsync(data, lastSyncTime);
             return Ok(allUpdates);
         } catch (Exception ex) {
-            _logger.LogError($"[Sync] Erro interno na sincronização: {ex.Message}");
+            _logger.LogError($"[Sync] Erro interno na sincronização: {ex}");
             return StatusCode(500, $"Erro interno do servidor: {ex.Message}");
         }
     }

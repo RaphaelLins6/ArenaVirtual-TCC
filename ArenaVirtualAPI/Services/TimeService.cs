@@ -44,7 +44,8 @@ public class TimeService : IBackendService<Time, TimeSyncDto> {
                     ClientAppId = dto.ClientAppId,
                     Nome = dto.Nome!,
                     LogoUrl = dto.LogoUrl,
-                    Descricao = dto.Descricao,
+                    Descricao = dto.Descricao ?? string.Empty,
+                    Regiao = string.Empty,
                     DataCriacao = dto.DataCriacao,
                     UpdatedAt = DateTime.UtcNow,
                     IsSynced = true
@@ -55,7 +56,7 @@ public class TimeService : IBackendService<Time, TimeSyncDto> {
                 if (dto.UpdatedAt > existingItem.UpdatedAt) {
                     existingItem.Nome = dto.Nome!;
                     existingItem.LogoUrl = dto.LogoUrl;
-                    existingItem.Descricao = dto.Descricao;
+                    existingItem.Descricao = dto.Descricao ?? string.Empty;
                     existingItem.DataCriacao = dto.DataCriacao;
                     existingItem.UpdatedAt = DateTime.UtcNow;
                     existingItem.IsSynced = true;
@@ -70,26 +71,44 @@ public class TimeService : IBackendService<Time, TimeSyncDto> {
 
     // Segunda fase: atualização de chaves estrangeiras
     public async Task UpdateForeignKeysAsync(IEnumerable<TimeSyncDto> dtos, Dictionary<string, Dictionary<Guid, int>> idMappings) {
-
-        if (!idMappings.TryGetValue("Usuario", out var userMappings)) {
-            return;
+        var capitaoIds = dtos
+            .Where(d => d.CapitaoClientAppId.HasValue)
+            .Select(d => d.CapitaoClientAppId!.Value)
+            .ToHashSet();
+        var usuarios = _context.Usuarios.Local
+            .Where(u => capitaoIds.Contains(u.ClientAppId))
+            .ToDictionary(u => u.ClientAppId);
+        var faltandoUsuarios = capitaoIds.Where(id => !usuarios.ContainsKey(id)).ToHashSet();
+        if (faltandoUsuarios.Count > 0) {
+            foreach (var u in await _context.Usuarios.Where(u => faltandoUsuarios.Contains(u.ClientAppId)).ToListAsync()) {
+                usuarios[u.ClientAppId] = u;
+            }
         }
-        if (!idMappings.TryGetValue("Campeonato", out var campeonatoMappings)) {
-            return;
+
+        var clientAppIds = dtos.Select(d => d.ClientAppId).ToHashSet();
+        var times = _context.Time.Local
+            .Where(t => clientAppIds.Contains(t.ClientAppId))
+            .ToDictionary(t => t.ClientAppId);
+        var faltandoTimes = clientAppIds.Where(id => !times.ContainsKey(id)).ToHashSet();
+        if (faltandoTimes.Count > 0) {
+            foreach (var t in await _context.Time.Where(t => faltandoTimes.Contains(t.ClientAppId)).ToListAsync()) {
+                times[t.ClientAppId] = t;
+            }
         }
 
         foreach (var dto in dtos) {
-            var existingItem = await _context.Time.FirstOrDefaultAsync(t => t.ClientAppId == dto.ClientAppId);
+            if (!times.TryGetValue(dto.ClientAppId, out var existingTime)) {
+                continue;
+            }
 
-            if (existingItem != null) {
+            // Capitão obrigatório: a navegação faz o EF preencher o CapitaoId ao salvar
+            if (dto.CapitaoClientAppId.HasValue &&
+                usuarios.TryGetValue(dto.CapitaoClientAppId.Value, out var capitao)) {
+                existingTime.Capitao = capitao;
+            }
 
-                // CORREÇÃO: Inicialize as variáveis locais
-                int newCapitaoId = 0;   // Inicialize com 0 (ou outro valor padrão)
-                int newCampeonatoId = 0; // Inicialize com 0
-
-                // --- 1. Mapeamento de CapitaoId (Obrigatório) ---
-                bool capitaoFound = dto.CapitaoClientAppId.HasValue &&
-                                    userMappings.TryGetValue(dto.CapitaoClientAppId.Value, out newCapitaoId);
+            if (_context.Entry(existingTime).State == EntityState.Unchanged) {
+                _context.Entry(existingTime).State = EntityState.Modified;
             }
         }
     }

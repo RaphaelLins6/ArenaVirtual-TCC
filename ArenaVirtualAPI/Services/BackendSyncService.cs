@@ -1,6 +1,7 @@
 ﻿using ArenaVirtualAPI.Data;
 using ArenaVirtualAPI.DTOs;
 using Microsoft.EntityFrameworkCore; // Necessário para DbUpdateException
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using System.Text.Json;
 
 namespace ArenaVirtualAPI.Services {
@@ -78,6 +79,11 @@ namespace ArenaVirtualAPI.Services {
 
             // --- FASE 4: Salva todas as alterações pendentes no banco de dados EM ETAPAS. ---
             try {
+                // Guarda as entidades novas antes de salvar, para ler os Ids gerados depois
+                var novasEntidades = _context.ChangeTracker.Entries()
+                    .Where(e => e.State == EntityState.Added)
+                    .ToList();
+
                 // ETAPA 4.1: Salva as entidades "pai"
                 await _context.SaveChangesAsync();
                 _logger.LogInformation("[BackendSyncService] ETAPA 1/2: Entidades primárias salvas com sucesso.");
@@ -85,12 +91,25 @@ namespace ArenaVirtualAPI.Services {
                 // ETAPA 4.2: Salva as entidades "filho" e atualizações de FK.
                 await _context.SaveChangesAsync();
                 _logger.LogInformation("[BackendSyncService] ETAPA 2/2: Entidades dependentes e atualizações de FK salvas. Sincronização concluída.");
+
+                AtualizarIdsDosNovos(novasEntidades, idMappings);
             } catch (DbUpdateException ex) {
                 _logger.LogError(ex, "[BackendSyncService] ERRO FATAL ao salvar alterações em etapas: {ErrorMessage}", ex.InnerException?.Message ?? ex.Message);
                 throw;
             }
 
             return idMappings;
+        }
+
+        private void AtualizarIdsDosNovos(List<EntityEntry> entradas, Dictionary<string, Dictionary<Guid, int>> idMappings) {
+            foreach (var entrada in entradas) {
+                var tipo = entrada.Entity.GetType().Name;
+                if (!idMappings.TryGetValue(tipo, out var mapa)) continue;
+                if (entrada.Metadata.FindProperty("ClientAppId") == null) continue;
+
+                var clientAppId = (Guid)entrada.Property("ClientAppId").CurrentValue!;
+                mapa[clientAppId] = (int)entrada.Property("Id").CurrentValue!;
+            }
         }
 
         private async Task GetUpdatesFromAllEntitiesAsync(AllUpdatesDto allUpdates, DateTime lastSyncTime) {

@@ -67,30 +67,45 @@ public class UsuarioService : IBackendService<Usuario, UsuarioSyncDto> {
         return idMapping;
     }
 
-    // Segunda fase: atualização de chaves estrangeiras
+    // Segunda fase: atualização de chaves estrangeiras (usa navegação, para funcionar com itens novos)
     public async Task UpdateForeignKeysAsync(IEnumerable<UsuarioSyncDto> dtos, Dictionary<string, Dictionary<Guid, int>> idMappings) {
-        if (!idMappings.TryGetValue("Time", out var timeMappings)) {
-            return;
+        var clientAppIds = dtos.Select(d => d.ClientAppId).ToHashSet();
+        var usuarios = _context.Usuarios.Local
+            .Where(u => clientAppIds.Contains(u.ClientAppId))
+            .ToDictionary(u => u.ClientAppId);
+        var faltandoUsuarios = clientAppIds.Where(id => !usuarios.ContainsKey(id)).ToHashSet();
+        if (faltandoUsuarios.Count > 0) {
+            foreach (var u in await _context.Usuarios.Where(u => faltandoUsuarios.Contains(u.ClientAppId)).ToListAsync()) {
+                usuarios[u.ClientAppId] = u;
+            }
         }
 
-        var clientAppIds = dtos.Select(d => d.ClientAppId).ToHashSet();
-        var existingItems = await _context.Usuarios
-            .Where(u => clientAppIds.Contains(u.ClientAppId))
-            .ToDictionaryAsync(u => u.ClientAppId);
+        var timeIds = dtos
+            .Where(d => d.TimeClientAppId.HasValue && d.TimeClientAppId.Value != Guid.Empty)
+            .Select(d => d.TimeClientAppId!.Value)
+            .ToHashSet();
+        var times = _context.Time.Local
+            .Where(t => timeIds.Contains(t.ClientAppId))
+            .ToDictionary(t => t.ClientAppId);
+        var faltandoTimes = timeIds.Where(id => !times.ContainsKey(id)).ToHashSet();
+        if (faltandoTimes.Count > 0) {
+            foreach (var t in await _context.Time.Where(t => faltandoTimes.Contains(t.ClientAppId)).ToListAsync()) {
+                times[t.ClientAppId] = t;
+            }
+        }
 
         foreach (var dto in dtos) {
-            if (existingItems.TryGetValue(dto.ClientAppId, out var existingItem)) {
+            if (!usuarios.TryGetValue(dto.ClientAppId, out var existingItem)) {
+                continue;
+            }
 
-                if (dto.TimeClientAppId != Guid.Empty) {
+            if (dto.TimeClientAppId.HasValue && dto.TimeClientAppId.Value != Guid.Empty &&
+                times.TryGetValue(dto.TimeClientAppId.Value, out var time)) {
+                existingItem.Time = time; // O EF preenche o TimeId ao salvar
+            }
 
-                    if (timeMappings.TryGetValue((Guid)dto.TimeClientAppId, out int newTimeId)) {
-
-                        existingItem.TimeId = newTimeId;
-
-                    } else {
-                    }
-                } else {
-                }
+            // Só marca como Modified itens que já vieram do banco (itens novos continuam Added)
+            if (_context.Entry(existingItem).State == EntityState.Unchanged) {
                 _context.Entry(existingItem).State = EntityState.Modified;
             }
         }
