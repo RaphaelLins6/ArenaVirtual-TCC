@@ -10,33 +10,40 @@ var builder = WebApplication.CreateBuilder(args);
 // Adiciona serviços ao contêiner
 builder.Services.AddControllers();
 
-// Adiciona o DbContext com SQL Server E RESILIÊNCIA DE CONEXÃO
+// Banco de dados: PostgreSQL (Npgsql).
+// A connection string vem da variável de ambiente ConnectionStrings__DefaultConnection.
 builder.Services.AddDbContext<ApiDbContext>(options =>
-    options.UseSqlServer(
+    options.UseNpgsql(
         builder.Configuration.GetConnectionString("DefaultConnection"),
-        sqlOptions => {
-            // Habilita a Resiliência de Conexão para Azure SQL (Trata erros transientes como 40613)
-            sqlOptions.EnableRetryOnFailure(
+        npgsqlOptions => {
+            // Resiliência: tenta de novo em erros transitórios de conexão
+            npgsqlOptions.EnableRetryOnFailure(
                 maxRetryCount: 5,
                 maxRetryDelay: TimeSpan.FromSeconds(30),
-                errorNumbersToAdd: null);
+                errorCodesToAdd: null);
         }));
 
 builder.Services.AddAuthentication();
 builder.Services.AddAuthorization();
 builder.Services.AddEndpointsApiExplorer();
 
-// CORREÇÃO: AddSwaggerGen está correto no ConfigureServices
 builder.Services.AddSwaggerGen(c => {
     c.SwaggerDoc("v1", new OpenApiInfo { Title = "ArenaVirtualAPI", Version = "v1" });
 });
 
-builder.WebHost.ConfigureKestrel(options => {
-    options.ListenAnyIP(5067);
-    options.ListenAnyIP(7117, listenOptions => {
-        listenOptions.UseHttps();
+// Porta: na Railway, a plataforma define a variável PORT e a API escuta nela.
+// Sem PORT (seu PC), mantém as portas de desenvolvimento 5067 e 7117.
+var portaRailway = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrEmpty(portaRailway)) {
+    builder.WebHost.UseUrls($"http://0.0.0.0:{portaRailway}");
+} else {
+    builder.WebHost.ConfigureKestrel(options => {
+        options.ListenAnyIP(5067);
+        options.ListenAnyIP(7117, listenOptions => {
+            listenOptions.UseHttps();
+        });
     });
-});
+}
 
 // ==========================================================
 // REGISTRO DOS SERVIÇOS DE SINCRONIZAÇÃO
@@ -53,7 +60,7 @@ builder.Services.AddScoped<IEstatisticaPartidaService, EstatisticaPartidaService
 builder.Services.AddScoped<ICampanhaPatrocinioService, CampanhaPatrocinioService>();
 builder.Services.AddScoped<IRodadaDeJogosService, RodadaDeJogosService>();
 
-// Registro corrigido para UsuarioCampeonatoFavoritoService
+// Registro para UsuarioCampeonatoFavoritoService
 builder.Services.AddScoped<UsuarioCampeonatoFavoritoService>();
 builder.Services.AddScoped<IBackendService<UsuarioCampeonatoFavorito, UsuarioCampeonatoFavoritoSyncDto>>(sp =>
     sp.GetRequiredService<UsuarioCampeonatoFavoritoService>());
@@ -64,19 +71,13 @@ builder.Services.AddScoped<BackendSyncService>();
 
 var app = builder.Build();
 
-// CORREÇÃO: Movemos o Swagger para fora da condição IsDevelopment.
-// Isso permite que o Visual Studio acesse o endpoint do Swagger JSON durante o deploy no Azure (Produção).
-app.UseSwagger();
-app.UseSwaggerUI(c => {
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "ArenaVirtualAPI v1");
-});
-
-// Configura o pipeline HTTP
+// Swagger e página de erro detalhada só em desenvolvimento (não expõem a API publicada)
 if (app.Environment.IsDevelopment()) {
+    app.UseSwagger();
+    app.UseSwaggerUI(c => {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "ArenaVirtualAPI v1");
+    });
     app.UseDeveloperExceptionPage();
-} else {
-    // Mantemos a garantia de redirecionamento HTTPS no ambiente de Produção do Azure
-    app.UseHttpsRedirection();
 }
 
 app.UseAuthentication();

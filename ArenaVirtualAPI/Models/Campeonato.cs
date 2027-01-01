@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json.Serialization;
@@ -41,9 +41,9 @@ namespace ArenaVirtualAPI.Models {
         public int NumeroEquipes { get; set; }
 
         [ForeignKey("OrganizadorId")]
-        public Usuario Organizador { get; set; }
+        public Usuario? Organizador { get; set; }
 
         [JsonIgnore]
-        public ICollection<Time> Times { get; set; }
+        public ICollection<Time>? Times { get; set; }
     }
 }
