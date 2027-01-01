@@ -110,9 +110,11 @@ namespace ArenaVirtual.ViewModels.Arbitro {
                                                  .ToListAsync();
             var times = listaTimes.ToDictionary(t => t.Id, t => t);
 
-            var listaCampeonatos = await _databaseService.GetTable<Campeonato>()
-                                                         .Where(c => campeonatoClientAppIds.Contains(c.ClientAppId))
-                                                         .ToListAsync();
+            // Filtro em memória: sqlite-net não traduz Contains com Guid
+            var todosCampeonatos = await _databaseService.GetTable<Campeonato>().ToListAsync();
+            var listaCampeonatos = todosCampeonatos
+                                    .Where(c => campeonatoClientAppIds.Contains(c.ClientAppId))
+                                    .ToList();
             var campeonatos = listaCampeonatos.ToDictionary(c => c.ClientAppId, c => c);
 
             foreach (var jogo in jogos) {

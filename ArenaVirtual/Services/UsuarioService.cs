@@ -166,7 +166,7 @@ namespace ArenaVirtual.Services {
         }
 
         public async Task<List<Usuario>> GetMembrosByTimeClientAppIdAsync(Guid timeClientAppId) {
-            return await _databaseService.GetUsuarioTable().Where(u => u.TimeClientAppId == timeClientAppId).ToListAsync();
+            return await _databaseService.GetMembrosByTimeClientAppIdAsync(timeClientAppId);
         }
 
         public async Task<Usuario> ObterUsuarioPorIdAsync(int usuarioId) {
