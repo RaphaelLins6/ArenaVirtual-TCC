@@ -69,15 +69,18 @@ namespace ArenaVirtual.Services {
             try {
                 var usuario = await _databaseService.ObterUsuarioPorEmailAsync(email);
 
-                if (usuario != null && BCrypt.Net.BCrypt.Verify(senha, usuario.SenhaHash)) {
-                    //Debug.WriteLine($"[UsuarioService] Autenticação offline bem-sucedida para o usuário: {email}");
-                    return usuario;
-                } else {
-                    //Debug.WriteLine($"[UsuarioService] Falha na autenticação offline para o usuário: {email}");
+                if (usuario == null) {
                     return null;
                 }
+
+                if (string.IsNullOrEmpty(usuario.SenhaHash)) {
+                    return null;
+                }
+
+                bool confere = BCrypt.Net.BCrypt.Verify(senha, usuario.SenhaHash);
+                return confere ? usuario : null;
             } catch (Exception ex) {
-                //Debug.WriteLine($"[UsuarioService] Erro ao autenticar offline: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[UsuarioService] Erro: {ex.Message}");
                 return null;
             }
         }

@@ -19,20 +19,19 @@ namespace ArenaVirtual.Services {
         private class CampeonatoIdProjection { public int CampeonatoId { get; set; } }
 
         public async Task InitializeAsync() {
-            await _database.CreateTableAsync<Usuario>();
-            await _database.CreateTableAsync<Campeonato>();
-            await _database.CreateTableAsync<Time>();
-            await _database.CreateTableAsync<Jogo>();
-            await _database.CreateTableAsync<AvaliacaoArbitro>();
-            await _database.CreateTableAsync<CampanhaPatrocinio>();
-            await _database.CreateTableAsync<EstatisticaPartida>();
-            await _database.CreateTableAsync<PropostaPatrocinio>();
-            await _database.CreateTableAsync<UsuarioCampeonatoFavorito>();
-            await _database.CreateTableAsync<Convite>();
-            await _database.CreateTableAsync<Inscricao>();
-            await _database.CreateTableAsync<RodadaDeJogos>();
-            await _database.CreateTableAsync<PatrocinioDetalhe>();
-            await _database.CreateTableAsync<EstatisticaAgregadaJogador>();
+            await CriarTabelaAsync<Usuario>();
+            await CriarTabelaAsync<Campeonato>();
+            await CriarTabelaAsync<Time>();
+            await CriarTabelaAsync<Jogo>();
+            await CriarTabelaAsync<AvaliacaoArbitro>();
+            await CriarTabelaAsync<CampanhaPatrocinio>();
+            await CriarTabelaAsync<EstatisticaPartida>();
+            await CriarTabelaAsync<PropostaPatrocinio>();
+            await CriarTabelaAsync<UsuarioCampeonatoFavorito>();
+            await CriarTabelaAsync<Convite>();
+            await CriarTabelaAsync<Inscricao>();
+            await CriarTabelaAsync<RodadaDeJogos>();
+            await CriarTabelaAsync<EstatisticaAgregadaJogador>();
 
             await PerformMigrationsAsync();
 
@@ -40,6 +39,15 @@ namespace ArenaVirtual.Services {
             //System.Diagnostics.Debug.WriteLine($"[DB CLEANUP] {deletadosTimes} times fantasmas deletados.");
         }
         
+
+        private async Task CriarTabelaAsync<T>() where T : new() {
+            try {
+                await _database.CreateTableAsync<T>();
+            } catch (Exception ex) {
+                System.Diagnostics.Debug.WriteLine($"[DatabaseService] Erro: {ex.Message}");
+                throw;
+            }
+        }
 
         public AsyncTableQuery<T> GetTable<T>() where T : new() => _database.Table<T>();
 
@@ -96,11 +104,15 @@ namespace ArenaVirtual.Services {
         }
 
         // --- MÉTODOS DE USUÁRIO ---
-        public Task<int> InserirUsuarioAsync(Usuario usuario) => _database.InsertAsync(usuario);
+        public async Task<int> InserirUsuarioAsync(Usuario usuario) {
+            return await _database.InsertAsync(usuario);
+        }
         public Task<Usuario?> ObterUsuarioPorEmailAsync(string email) => _database.Table<Usuario>().Where(u => u.Email == email).FirstOrDefaultAsync();
         public Task<List<Usuario>> ListarUsuariosAsync() => _database.Table<Usuario>().ToListAsync();
         public async Task<bool> EmailExisteAsync(string email) => await _database.Table<Usuario>().Where(u => u.Email == email).CountAsync() > 0;
-        public Task<int> AtualizarUsuarioAsync(Usuario usuario) => _database.UpdateAsync(usuario);
+        public async Task<int> AtualizarUsuarioAsync(Usuario usuario) {
+            return await _database.UpdateAsync(usuario);
+        }
         public async Task<int> DeletarUsuarioAsync(Usuario usuario) {
             if (usuario == null || usuario.Id == 0) return 0;
             if (usuario.Perfil == TipoPerfil.Organizador) {
@@ -113,7 +125,7 @@ namespace ArenaVirtual.Services {
             await _database.Table<Convite>().Where(c => c.SolicitanteClientAppId == usuario.ClientAppId || c.UsuarioClientAppId == usuario.ClientAppId).DeleteAsync();
             return await _database.DeleteAsync(usuario);
         }
-        public Task<Usuario?> ObterUsuarioPorClientAppIdAsync(Guid clientAppId) => _database.Table<Usuario>().Where(u => u.ClientAppId == clientAppId).FirstOrDefaultAsync();
+        public Task<Usuario?> ObterUsuarioPorClientAppIdAsync(Guid clientAppId) => ObterPorClientAppIdAsync<Usuario>(clientAppId);
         public Task<List<Usuario>> GetMembrosByTimeClientAppIdAsync(Guid timeClientAppId) => _database.Table<Usuario>().Where(u => u.TimeClientAppId == timeClientAppId).ToListAsync();
         public async Task<Guid?> GetUsuarioClientAppIdById(int id) => (await _database.Table<Usuario>().FirstOrDefaultAsync(u => u.Id == id))?.ClientAppId;
         public AsyncTableQuery<Usuario> GetUsuarioTable() => _database.Table<Usuario>();
@@ -567,10 +579,18 @@ namespace ArenaVirtual.Services {
         
         
         // --- MÉTODOS DE SINCRONIZAÇÃO ---
+
+        // O sqlite-net 1.9.172 falha ao comparar Guid dentro de Where/FirstOrDefaultAsync
+        // (erro "Object must implement IConvertible"). Esta busca lê a tabela e procura
+        // em memória, evitando a tradução da consulta. Usado no caminho de sincronização.
+        private async Task<T?> ObterPorClientAppIdAsync<T>(Guid clientAppId) where T : ISyncable, new() {
+            var itens = await _database.Table<T>().ToListAsync();
+            return itens.FirstOrDefault(i => i.ClientAppId == clientAppId);
+        }
         public Task<List<T>> GetUnsyncedItemsAsync<T>() where T : ISyncable, new() => _database.Table<T>().Where(i => !i.IsSynced).ToListAsync();
         public Task<List<T>> GetItemsByClientAppIdsAsync<T>(HashSet<Guid> clientAppIds) where T : ISyncable, new() => _database.Table<T>().Where(i => clientAppIds.Contains(i.ClientAppId)).ToListAsync();
         public async Task UpdateIdAndMarkAsSyncedAsync<T>(T item, int serverId) where T : ISyncable, new() {
-            var existingItem = await _database.Table<T>().Where(i => i.ClientAppId == item.ClientAppId).FirstOrDefaultAsync();
+            var existingItem = await ObterPorClientAppIdAsync<T>(item.ClientAppId);
             if (existingItem != null) {
                 var idServidorProperty = typeof(T).GetProperty("IdServidor");
                 if (idServidorProperty != null && idServidorProperty.CanWrite) {
@@ -613,7 +633,7 @@ namespace ArenaVirtual.Services {
             double alturaPadrao = 0.0;
 
             foreach (var dto in dtos) {
-                var existing = await _database.Table<Usuario>().FirstOrDefaultAsync(u => u.ClientAppId == dto.ClientAppId);
+                var existing = await ObterPorClientAppIdAsync<Usuario>(dto.ClientAppId);
                 bool isNew = existing == null;
                 if (isNew) {
                     existing = new Usuario { ClientAppId = dto.ClientAppId };
@@ -661,7 +681,7 @@ namespace ArenaVirtual.Services {
                     continue;
                 }
 
-                var existing = await _database.Table<Campeonato>().FirstOrDefaultAsync(c => c.ClientAppId == dto.ClientAppId);
+                var existing = await ObterPorClientAppIdAsync<Campeonato>(dto.ClientAppId);
                 bool isNew = existing == null;
                 if (isNew) {
                     existing = new Campeonato { ClientAppId = dto.ClientAppId };
@@ -706,7 +726,7 @@ namespace ArenaVirtual.Services {
                     continue;
                 }
 
-                var existing = await _database.Table<Time>().FirstOrDefaultAsync(t => t.ClientAppId == dto.ClientAppId);
+                var existing = await ObterPorClientAppIdAsync<Time>(dto.ClientAppId);
                 bool isNew = existing == null;
                 if (isNew) {
                     existing = new Time { ClientAppId = dto.ClientAppId };
@@ -749,7 +769,7 @@ namespace ArenaVirtual.Services {
 
         public async Task SaveDownloadedConvitesAsync(IEnumerable<ConviteDownloadDto> dtos) {
             foreach (var dto in dtos) {
-                var existing = await _database.Table<Convite>().FirstOrDefaultAsync(c => c.ClientAppId == dto.ClientAppId);
+                var existing = await ObterPorClientAppIdAsync<Convite>(dto.ClientAppId);
                 bool isNew = existing == null;
                 if (isNew) {
                     existing = new Convite { ClientAppId = dto.ClientAppId };
@@ -780,7 +800,7 @@ namespace ArenaVirtual.Services {
                 var camp = await _database.Table<Campeonato>().FirstOrDefaultAsync(c => c.IdServidor == dto.CampeonatoId);
 
                 if (user != null && camp != null) {
-                    var existing = await _database.Table<UsuarioCampeonatoFavorito>().FirstOrDefaultAsync(f => f.UsuarioClientAppId == user.ClientAppId && f.CampeonatoClientAppId == camp.ClientAppId);
+                    var existing = (await _database.Table<UsuarioCampeonatoFavorito>().ToListAsync()).FirstOrDefault(f => f.UsuarioClientAppId == user.ClientAppId && f.CampeonatoClientAppId == camp.ClientAppId);
                     bool isNew = existing == null;
                     if (isNew) {
                         existing = new UsuarioCampeonatoFavorito {
@@ -802,7 +822,7 @@ namespace ArenaVirtual.Services {
 
         public async Task SaveDownloadedJogosAsync(IEnumerable<JogoDownloadDto> dtos) {
             foreach (var dto in dtos) {
-                var existing = await _database.Table<Jogo>().FirstOrDefaultAsync(j => j.ClientAppId == dto.ClientAppId);
+                var existing = await ObterPorClientAppIdAsync<Jogo>(dto.ClientAppId);
                 bool isNew = existing == null;
                 if (isNew) {
                     existing = new Jogo { ClientAppId = dto.ClientAppId };
@@ -854,7 +874,7 @@ namespace ArenaVirtual.Services {
 
         public async Task SaveDownloadedRodadaDeJogosAsync(IEnumerable<RodadaDeJogosDownloadDto> dtos) {
             foreach (var dto in dtos) {
-                var existing = await _database.Table<RodadaDeJogos>().FirstOrDefaultAsync(r => r.ClientAppId == dto.ClientAppId);
+                var existing = await ObterPorClientAppIdAsync<RodadaDeJogos>(dto.ClientAppId);
                 bool isNew = existing == null;
                 if (isNew) {
                     existing = new RodadaDeJogos { ClientAppId = dto.ClientAppId };
@@ -876,7 +896,7 @@ namespace ArenaVirtual.Services {
 
         public async Task SaveDownloadedInscricaosAsync(IEnumerable<InscricaoDownloadDto> dtos) {
             foreach (var dto in dtos) {
-                var existing = await _database.Table<Inscricao>().FirstOrDefaultAsync(i => i.ClientAppId == dto.ClientAppId);
+                var existing = await ObterPorClientAppIdAsync<Inscricao>(dto.ClientAppId);
                 bool isNew = existing == null;
                 if (isNew) {
                     existing = new Inscricao { ClientAppId = dto.ClientAppId };
@@ -902,7 +922,7 @@ namespace ArenaVirtual.Services {
 
         public async Task SaveDownloadedEstatisticaPartidasAsync(IEnumerable<EstatisticaPartidaDownloadDto> dtos) {
             foreach (var dto in dtos) {
-                var existing = await _database.Table<EstatisticaPartida>().FirstOrDefaultAsync(e => e.ClientAppId == dto.ClientAppId);
+                var existing = await ObterPorClientAppIdAsync<EstatisticaPartida>(dto.ClientAppId);
                 bool isNew = existing == null;
                 if (isNew) {
                     existing = new EstatisticaPartida { ClientAppId = dto.ClientAppId };
@@ -944,7 +964,7 @@ namespace ArenaVirtual.Services {
 
         public async Task SaveDownloadedAvaliacaoArbitrosAsync(IEnumerable<AvaliacaoArbitroDownloadDto> dtos) {
             foreach (var dto in dtos) {
-                var existing = await _database.Table<AvaliacaoArbitro>().FirstOrDefaultAsync(a => a.ClientAppId == dto.ClientAppId);
+                var existing = await ObterPorClientAppIdAsync<AvaliacaoArbitro>(dto.ClientAppId);
                 bool isNew = existing == null;
                 if (isNew) {
                     existing = new AvaliacaoArbitro { ClientAppId = dto.ClientAppId };
@@ -971,7 +991,7 @@ namespace ArenaVirtual.Services {
 
         public async Task SaveDownloadedCampanhaPatrociniosAsync(IEnumerable<CampanhaPatrocinioDownloadDto> dtos) {
             foreach (var dto in dtos) {
-                var existing = await _database.Table<CampanhaPatrocinio>().FirstOrDefaultAsync(c => c.ClientAppId == dto.ClientAppId);
+                var existing = await ObterPorClientAppIdAsync<CampanhaPatrocinio>(dto.ClientAppId);
                 bool isNew = existing == null;
                 if (isNew) {
                     existing = new CampanhaPatrocinio { ClientAppId = dto.ClientAppId };
@@ -1002,7 +1022,7 @@ namespace ArenaVirtual.Services {
 
         public async Task SaveDownloadedPropostaPatrociniosAsync(IEnumerable<PropostaPatrocinioDownloadDto> dtos) {
             foreach (var dto in dtos) {
-                var existing = await _database.Table<PropostaPatrocinio>().FirstOrDefaultAsync(p => p.ClientAppId == dto.ClientAppId);
+                var existing = await ObterPorClientAppIdAsync<PropostaPatrocinio>(dto.ClientAppId);
                 bool isNew = existing == null;
                 if (isNew) {
                     existing = new PropostaPatrocinio { ClientAppId = dto.ClientAppId };

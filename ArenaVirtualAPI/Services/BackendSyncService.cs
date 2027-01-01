@@ -15,14 +15,16 @@ namespace ArenaVirtualAPI.Services {
             _logger = logger;
         }
 
-        public async Task<AllUpdatesDto> SyncDataAsync(AllUploadsDto data, DateTime lastSyncTime) {
-            var allUpdates = new AllUpdatesDto();
-            await ProcessAllUploadsAsync(data);
-            await GetUpdatesFromAllEntitiesAsync(allUpdates, lastSyncTime);
-            return allUpdates;
+        // Devolve o mapeamento { "Tipo": { "ClientAppId": IdServidor } } para o app marcar os itens como sincronizados.
+        // As atualizações para download vêm do endpoint api/data/updates (GetUpdatesAsync).
+        public async Task<Dictionary<string, Dictionary<string, int>>> SyncDataAsync(AllUploadsDto data, DateTime lastSyncTime) {
+            var idMappings = await ProcessAllUploadsAsync(data);
+            return idMappings.ToDictionary(
+                tipo => tipo.Key,
+                tipo => tipo.Value.ToDictionary(item => item.Key.ToString(), item => item.Value));
         }
 
-        private async Task ProcessAllUploadsAsync(AllUploadsDto data) {
+        private async Task<Dictionary<string, Dictionary<Guid, int>>> ProcessAllUploadsAsync(AllUploadsDto data) {
             _logger.LogInformation("[BackendSyncService] Iniciando processamento de uploads em etapas sequenciais.");
             var idMappings = new Dictionary<string, Dictionary<Guid, int>>();
 
@@ -87,6 +89,8 @@ namespace ArenaVirtualAPI.Services {
                 _logger.LogError(ex, "[BackendSyncService] ERRO FATAL ao salvar alterações em etapas: {ErrorMessage}", ex.InnerException?.Message ?? ex.Message);
                 throw;
             }
+
+            return idMappings;
         }
 
         private async Task GetUpdatesFromAllEntitiesAsync(AllUpdatesDto allUpdates, DateTime lastSyncTime) {
@@ -100,7 +104,8 @@ namespace ArenaVirtualAPI.Services {
                 try {
                     var updates = await _syncServiceFactory.GetUpdatesAsync<ISyncableDto>(entityName, lastSyncTime);
                     if (updates != null && updates.Any()) {
-                        var jsonElement = JsonSerializer.SerializeToElement(updates);
+                        var listaComTiposReais = updates.Cast<object>().ToList();
+                        var jsonElement = JsonSerializer.SerializeToElement(listaComTiposReais);
                         allUpdates.UpdatedItems[entityName] = jsonElement;
 
                         _logger.LogInformation($"[BackendSyncService] Encontradas {updates.Count()} atualizações para {entityName}.");
