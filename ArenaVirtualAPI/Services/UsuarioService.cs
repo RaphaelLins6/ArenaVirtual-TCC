@@ -40,7 +40,7 @@ public class UsuarioService : IBackendService<Usuario, UsuarioSyncDto> {
                     FaixaOrcamentoPatrocinio = dto.FaixaOrcamentoPatrocinio ?? string.Empty,
                     UpdatedAt = DateTime.UtcNow,
                     IsSynced = true,
-                    SenhaHash = "not_available"
+                    SenhaHash = string.IsNullOrWhiteSpace(dto.SenhaHash) ? "not_available" : dto.SenhaHash
                 };
                 _context.Usuarios.Add(newItem);
                 idMapping[newItem.ClientAppId] = newItem.Id;

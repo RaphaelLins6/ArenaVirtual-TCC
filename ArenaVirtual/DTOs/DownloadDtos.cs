@@ -72,6 +72,7 @@ namespace ArenaVirtual.DTOs {
         public double? Altura { get; set; }
         public string? FaixaOrcamentoPatrocinio { get; set; }
         public int? TimeId { get; set; }
+        public string? SenhaHash { get; set; }
     }
 
     public class TimeDownloadDto : ISyncableDto {

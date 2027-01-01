@@ -54,8 +54,8 @@ namespace ArenaVirtual.Services {
         // --- MÉTODOS DE EXCLUSÃO ---
         public async Task DeletarTimeComCascataAsync(Time time) {
             //Debug.WriteLine($"[DeletarTimeComCascataAsync] Excluindo time ClientAppId: {time.ClientAppId}");
-            await _database.Table<Convite>().Where(c => c.TimeClientAppId == time.ClientAppId).DeleteAsync();
-            var membros = await _database.Table<Usuario>().Where(u => u.TimeClientAppId == time.ClientAppId).ToListAsync();
+            await DeletarFiltradoAsync<Convite>(c => c.TimeClientAppId == time.ClientAppId);
+            var membros = await FiltrarAsync<Usuario>(u => u.TimeClientAppId == time.ClientAppId);
             foreach (var membro in membros) { membro.TimeClientAppId = null; }
             await _database.UpdateAllAsync(membros);
             await _database.DeleteAsync(time);
@@ -73,9 +73,9 @@ namespace ArenaVirtual.Services {
                 }
             }
             await _database.DeleteAsync(partidas);
-            await _database.Table<Convite>().Where(c => c.CampeonatoClientAppId == campeonato.ClientAppId).DeleteAsync();
-            await _database.Table<Inscricao>().Where(i => i.CampeonatoClientAppId == campeonato.ClientAppId).DeleteAsync();
-            await _database.Table<UsuarioCampeonatoFavorito>().Where(f => f.CampeonatoClientAppId == campeonato.ClientAppId).DeleteAsync();
+            await DeletarFiltradoAsync<Convite>(c => c.CampeonatoClientAppId == campeonato.ClientAppId);
+            await DeletarFiltradoAsync<Inscricao>(i => i.CampeonatoClientAppId == campeonato.ClientAppId);
+            await DeletarFiltradoAsync<UsuarioCampeonatoFavorito>(f => f.CampeonatoClientAppId == campeonato.ClientAppId);
             await _database.DeleteAsync(campeonato);
         }
 
@@ -116,22 +116,22 @@ namespace ArenaVirtual.Services {
         public async Task<int> DeletarUsuarioAsync(Usuario usuario) {
             if (usuario == null || usuario.Id == 0) return 0;
             if (usuario.Perfil == TipoPerfil.Organizador) {
-                var times = await _database.Table<Time>().Where(t => t.AdminClientAppId == usuario.ClientAppId).ToListAsync();
+                var times = await FiltrarAsync<Time>(t => t.AdminClientAppId == usuario.ClientAppId);
                 foreach (var time in times) await DeletarTimeComCascataAsync(time);
                 var campeonatos = await _database.Table<Campeonato>().Where(c => c.OrganizadorId == usuario.Id).ToListAsync();
                 foreach (var campeonato in campeonatos) await DeletarCampeonatoComCascataAsync(campeonato);
             }
             if (usuario.TimeClientAppId.HasValue) usuario.TimeClientAppId = null;
-            await _database.Table<Convite>().Where(c => c.SolicitanteClientAppId == usuario.ClientAppId || c.UsuarioClientAppId == usuario.ClientAppId).DeleteAsync();
+            await DeletarFiltradoAsync<Convite>(c => c.SolicitanteClientAppId == usuario.ClientAppId || c.UsuarioClientAppId == usuario.ClientAppId);
             return await _database.DeleteAsync(usuario);
         }
         public Task<Usuario?> ObterUsuarioPorClientAppIdAsync(Guid clientAppId) => ObterPorClientAppIdAsync<Usuario>(clientAppId);
-        public Task<List<Usuario>> GetMembrosByTimeClientAppIdAsync(Guid timeClientAppId) => _database.Table<Usuario>().Where(u => u.TimeClientAppId == timeClientAppId).ToListAsync();
+        public Task<List<Usuario>> GetMembrosByTimeClientAppIdAsync(Guid timeClientAppId) => FiltrarAsync<Usuario>(u => u.TimeClientAppId == timeClientAppId);
         public async Task<Guid?> GetUsuarioClientAppIdById(int id) => (await _database.Table<Usuario>().FirstOrDefaultAsync(u => u.Id == id))?.ClientAppId;
         public AsyncTableQuery<Usuario> GetUsuarioTable() => _database.Table<Usuario>();
         public async Task<List<Usuario>> ObterUsuariosPorIdsAsync(List<Guid> userIds) {
             if (userIds == null || !userIds.Any()) return new List<Usuario>();
-            return await _database.Table<Usuario>().Where(u => userIds.Contains(u.ClientAppId)).ToListAsync();
+            return await FiltrarAsync<Usuario>(u => userIds.Contains(u.ClientAppId));
         }
         public Task<Usuario?> ObterUsuarioPorIdAsync(int id) =>
             _database.Table<Usuario>().Where(u => u.Id == id).FirstOrDefaultAsync();
@@ -144,9 +144,7 @@ namespace ArenaVirtual.Services {
 
         // --- MÉTODOS DE JOGADOR ---
         public async Task<List<Usuario>> ObterJogadoresPorCampeonatoAsync(Guid campeonatoClientAppId) {
-            var campeonato = await _database.Table<Campeonato>()
-                                            .Where(c => c.ClientAppId == campeonatoClientAppId)
-                                            .FirstOrDefaultAsync();
+            var campeonato = await PrimeiroAsync<Campeonato>(c => c.ClientAppId == campeonatoClientAppId);
             if (campeonato == null) return new List<Usuario>();
 
             var timesAceitos = await ObterTimesAceitosAsync(campeonato.Id);
@@ -171,16 +169,16 @@ namespace ArenaVirtual.Services {
         public Task<List<Campeonato>> ListarCampeonatosAsync() => _database.Table<Campeonato>().ToListAsync();
         public Task<int> AtualizarCampeonatoAsync(Campeonato item) => _database.UpdateAsync(item);
         public Task<int> DeletarCampeonatoAsync(Campeonato item) => _database.DeleteAsync(item);
-        public Task<Campeonato?> ObterCampeonatoPorCapitaoClientAppIdAsync(Guid capitaoClientAppId) => _database.Table<Campeonato>().Where(c => c.CapitaoClientAppId == capitaoClientAppId).FirstOrDefaultAsync();
+        public Task<Campeonato?> ObterCampeonatoPorCapitaoClientAppIdAsync(Guid capitaoClientAppId) => PrimeiroAsync<Campeonato>(c => c.CapitaoClientAppId == capitaoClientAppId);
         public async Task<HashSet<int>> ObterIdsCampeonatosDoTimeAceitoAsync(Guid timeClientAppId) {
-            var convitesAceitos = await _database.Table<Convite>().Where(c => c.TimeClientAppId == timeClientAppId && c.Status == StatusConvite.Aceito && c.Tipo == TipoConvite.InscricaoCampeonato).ToListAsync();
+            var convitesAceitos = await FiltrarAsync<Convite>(c => c.TimeClientAppId == timeClientAppId && c.Status == StatusConvite.Aceito && c.Tipo == TipoConvite.InscricaoCampeonato);
             if (!convitesAceitos.Any()) return new HashSet<int>();
             var campClientAppIds = convitesAceitos.Select(c => c.CampeonatoClientAppId).ToHashSet();
-            var campeonatos = await _database.Table<Campeonato>().Where(c => campClientAppIds.Contains(c.ClientAppId)).ToListAsync();
+            var campeonatos = await FiltrarAsync<Campeonato>(c => campClientAppIds.Contains(c.ClientAppId));
             return campeonatos.Select(c => c.Id).ToHashSet();
         }
         public Task<Campeonato?> ObterCampeonatoPorClientAppIdAsync(Guid clientAppId) =>
-            _database.Table<Campeonato>().Where(c => c.ClientAppId == clientAppId).FirstOrDefaultAsync();
+            PrimeiroAsync<Campeonato>(c => c.ClientAppId == clientAppId);
         public Task<Campeonato?> GetCampeonatoByIdAsync(int id) {
             if (id <= 0) {
                 return Task.FromResult<Campeonato?>(null);
@@ -194,16 +192,16 @@ namespace ArenaVirtual.Services {
         public Task<int> AtualizarTimeAsync(Time item) => _database.UpdateAsync(item);
         public Task<int> DeletarTimeAsync(Time item) => _database.DeleteAsync(item);
         public Task<int> ExcluirTimeAsync(Time time) => _database.DeleteAsync(time);
-        public Task<Time?> GetTimeByClientAppIdAsync(Guid clientAppId) => _database.Table<Time>().FirstOrDefaultAsync(t => t.ClientAppId == clientAppId);
+        public Task<Time?> GetTimeByClientAppIdAsync(Guid clientAppId) => PrimeiroAsync<Time>(t => t.ClientAppId == clientAppId);
         public Task<Time?> GetTimeByIdAsync(int id) => _database.Table<Time>().FirstOrDefaultAsync(t => t.Id == id);
-        public Task<List<Time>> GetTimesPorCampeonatoAsync(Guid campeonatoClientAppId) => _database.Table<Time>().Where(t => t.CampeonatoClientAppId == campeonatoClientAppId).ToListAsync();
+        public Task<List<Time>> GetTimesPorCampeonatoAsync(Guid campeonatoClientAppId) => FiltrarAsync<Time>(t => t.CampeonatoClientAppId == campeonatoClientAppId);
         public async Task<List<Time>> ObterTimesAceitosAsync(int campeonatoId) {
             var campeonato = await _database.Table<Campeonato>().FirstOrDefaultAsync(c => c.Id == campeonatoId);
             if (campeonato == null) return new List<Time>();
             var idsAceitos = await _database.QueryAsync<TimeClientAppIdProjection>("SELECT TimeClientAppId FROM Convite WHERE CampeonatoClientAppId = ? AND Status = ? AND Tipo = ?", campeonato.ClientAppId, (int)StatusConvite.Aceito, (int)TipoConvite.InscricaoCampeonato);
             var solicitacoesAceitas = idsAceitos.Select(p => p.TimeClientAppId).ToHashSet();
             if (!solicitacoesAceitas.Any()) return new List<Time>();
-            return await _database.Table<Time>().Where(t => solicitacoesAceitas.Contains(t.ClientAppId)).ToListAsync();
+            return await FiltrarAsync<Time>(t => solicitacoesAceitas.Contains(t.ClientAppId));
         }
         public async Task RemoverTimeDoCampeonatoAsync(
             int campeonatoId,
@@ -212,11 +210,9 @@ namespace ArenaVirtual.Services {
             Guid campeonatoClientAppId) {
             //System.Diagnostics.Debug.WriteLine($"[DEBUG GUIDS PASSADOS] TimeClientAppId: {timeClientAppId}");
             //System.Diagnostics.Debug.WriteLine($"[DEBUG GUIDS PASSADOS] CampeonatoClientAppId: {campeonatoClientAppId}");
-            var linhasConviteDeletadas = await _database.Table<Convite>()
-                .Where(c => c.CampeonatoClientAppId == campeonatoClientAppId
+            var linhasConviteDeletadas = await DeletarFiltradoAsync<Convite>(c => c.CampeonatoClientAppId == campeonatoClientAppId
                          && c.TimeClientAppId == timeClientAppId
-                         && c.Tipo == TipoConvite.InscricaoCampeonato)
-                .DeleteAsync();
+                         && c.Tipo == TipoConvite.InscricaoCampeonato);
             await _database.RunInTransactionAsync(conn => {
                 var jogoIds = conn.Query<int>(
                     "SELECT Id FROM Jogo WHERE CampeonatoClientAppId = ? AND (TimeAId = ? OR TimeBId = ?)",
@@ -238,39 +234,35 @@ namespace ArenaVirtual.Services {
             //System.Diagnostics.Debug.WriteLine($"[DB REMOCAO] Convites de time deletados: {linhasConviteDeletadas}");
             if (linhasConviteDeletadas == 0) {
                 //System.Diagnostics.Debug.WriteLine("[DB CRITICO] Deleção inicial falhou. Tentando FORCE DELETE no Convite.");
-                var linhasForcadas = await _database.Table<Convite>()
-                     .Where(c => c.CampeonatoClientAppId == campeonatoClientAppId
-                              && c.Tipo == TipoConvite.InscricaoCampeonato)
-                     .DeleteAsync();
+                var linhasForcadas = await DeletarFiltradoAsync<Convite>(c => c.CampeonatoClientAppId == campeonatoClientAppId
+                              && c.Tipo == TipoConvite.InscricaoCampeonato);
                 //System.Diagnostics.Debug.WriteLine($"[DB CRITICO] Convites deletados por força: {linhasForcadas}");
             }
         }
 
         // --- MÉTODOS DE CONVITE ---
-        public Task<List<Convite>> ObterConvitesPendentesAsync(Guid campeonatoClientAppId) => _database.Table<Convite>().Where(c => c.CampeonatoClientAppId == campeonatoClientAppId && c.Status == StatusConvite.Pendente).ToListAsync();
-        public Task<List<Convite>> ObterConvitesPendentesAsync(Guid campeonatoClientAppId, TipoConvite tipo) => _database.Table<Convite>().Where(c => c.CampeonatoClientAppId == campeonatoClientAppId && c.Status == StatusConvite.Pendente && c.Tipo == tipo).ToListAsync();
-        public Task<List<Convite>> ObterConvitesAceitosPorCampeonatoAsync(Guid campeonatoClientAppId) => _database.Table<Convite>().Where(c => c.CampeonatoClientAppId == campeonatoClientAppId && c.Status == StatusConvite.Aceito && c.Tipo == TipoConvite.InscricaoArbitro).ToListAsync();
-        public async Task<Convite?> ObterSolicitacaoPorArbitroECampeonatoAsync(string arbitroId, string campeonatoId, TipoConvite tipo) { if (!Guid.TryParse(arbitroId, out var arbitroGuid) || !Guid.TryParse(campeonatoId, out var campeonatoGuid)) return null; return await _database.Table<Convite>().FirstOrDefaultAsync(s => s.UsuarioClientAppId == arbitroGuid && s.CampeonatoClientAppId == campeonatoGuid && s.Tipo == tipo); }
+        public Task<List<Convite>> ObterConvitesPendentesAsync(Guid campeonatoClientAppId) => FiltrarAsync<Convite>(c => c.CampeonatoClientAppId == campeonatoClientAppId && c.Status == StatusConvite.Pendente);
+        public Task<List<Convite>> ObterConvitesPendentesAsync(Guid campeonatoClientAppId, TipoConvite tipo) => FiltrarAsync<Convite>(c => c.CampeonatoClientAppId == campeonatoClientAppId && c.Status == StatusConvite.Pendente && c.Tipo == tipo);
+        public Task<List<Convite>> ObterConvitesAceitosPorCampeonatoAsync(Guid campeonatoClientAppId) => FiltrarAsync<Convite>(c => c.CampeonatoClientAppId == campeonatoClientAppId && c.Status == StatusConvite.Aceito && c.Tipo == TipoConvite.InscricaoArbitro);
+        public async Task<Convite?> ObterSolicitacaoPorArbitroECampeonatoAsync(string arbitroId, string campeonatoId, TipoConvite tipo) { if (!Guid.TryParse(arbitroId, out var arbitroGuid) || !Guid.TryParse(campeonatoId, out var campeonatoGuid)) return null; return await PrimeiroAsync<Convite>(s => s.UsuarioClientAppId == arbitroGuid && s.CampeonatoClientAppId == campeonatoGuid && s.Tipo == tipo); }
         public Task<int> AtualizarSolicitacaoCampeonatoAsync_Convite(Convite solicitacao) => _database.UpdateAsync(solicitacao);
         public Task<int> InserirConviteAsync(Convite convite) => _database.InsertAsync(convite);
         public Task<int> AtualizarConviteAsync(Convite convite) => _database.UpdateAsync(convite);
-        public Task<List<Convite>> ListarConvitesPendentesAsync(Guid timeClientAppId) => _database.Table<Convite>().Where(c => c.TimeClientAppId == timeClientAppId && c.Status == StatusConvite.Pendente).ToListAsync();
-        public Task<Convite?> ObterConvitePorUsuarioETimeAsync(Guid solicitanteClientAppId, Guid timeClientAppId) => _database.Table<Convite>().FirstOrDefaultAsync(c => c.SolicitanteClientAppId == solicitanteClientAppId && c.TimeClientAppId == timeClientAppId);
-        public Task<Convite?> ObterConvitePendenteDoUsuarioAsync(Guid solicitanteClientAppId) => _database.Table<Convite>().FirstOrDefaultAsync(c => c.SolicitanteClientAppId == solicitanteClientAppId && c.Status == StatusConvite.Pendente);
-        public Task<int> DeletarConvitePendenteDoUsuarioAsync(Guid usuarioClientAppId) => _database.Table<Convite>().Where(c => c.SolicitanteClientAppId == usuarioClientAppId && c.Status == StatusConvite.Pendente).DeleteAsync();
-        public async Task<Convite?> ObterSolicitacaoPorTimeECampeonatoAsync(string timeId, string campeonatoId) { if (!Guid.TryParse(timeId, out var timeGuid) || !Guid.TryParse(campeonatoId, out var campeonatoGuid)) return null; return await _database.Table<Convite>().FirstOrDefaultAsync(s => s.TimeClientAppId == timeGuid && s.CampeonatoClientAppId == campeonatoGuid && s.Tipo == TipoConvite.InscricaoCampeonato); }
+        public Task<List<Convite>> ListarConvitesPendentesAsync(Guid timeClientAppId) => FiltrarAsync<Convite>(c => c.TimeClientAppId == timeClientAppId && c.Status == StatusConvite.Pendente);
+        public Task<Convite?> ObterConvitePorUsuarioETimeAsync(Guid solicitanteClientAppId, Guid timeClientAppId) => PrimeiroAsync<Convite>(c => c.SolicitanteClientAppId == solicitanteClientAppId && c.TimeClientAppId == timeClientAppId);
+        public Task<Convite?> ObterConvitePendenteDoUsuarioAsync(Guid solicitanteClientAppId) => PrimeiroAsync<Convite>(c => c.SolicitanteClientAppId == solicitanteClientAppId && c.Status == StatusConvite.Pendente);
+        public Task<int> DeletarConvitePendenteDoUsuarioAsync(Guid usuarioClientAppId) => DeletarFiltradoAsync<Convite>(c => c.SolicitanteClientAppId == usuarioClientAppId && c.Status == StatusConvite.Pendente);
+        public async Task<Convite?> ObterSolicitacaoPorTimeECampeonatoAsync(string timeId, string campeonatoId) { if (!Guid.TryParse(timeId, out var timeGuid) || !Guid.TryParse(campeonatoId, out var campeonatoGuid)) return null; return await PrimeiroAsync<Convite>(s => s.TimeClientAppId == timeGuid && s.CampeonatoClientAppId == campeonatoGuid && s.Tipo == TipoConvite.InscricaoCampeonato); }
         public AsyncTableQuery<Convite> GetConviteTable() => _database.Table<Convite>();
         public Task<int> DeletarConviteArbitroAceitoAsync(Guid campeonatoClientAppId, Guid arbitroClientAppId) {
-            return _database.Table<Convite>()
-                .Where(c => c.CampeonatoClientAppId == campeonatoClientAppId
+            return DeletarFiltradoAsync<Convite>(c => c.CampeonatoClientAppId == campeonatoClientAppId
                          && c.UsuarioClientAppId == arbitroClientAppId
                          && c.Status == StatusConvite.Aceito
-                         && c.Tipo == TipoConvite.InscricaoArbitro)
-                .DeleteAsync();
+                         && c.Tipo == TipoConvite.InscricaoArbitro);
         }
 
         // --- MÉTODOS DE INSCRICAO ---
-        public Task<List<Inscricao>> ObterInscricoesPendentesPorCampeonatoAsync(Guid campeonatoClientAppId) => _database.Table<Inscricao>().Where(i => i.CampeonatoClientAppId == campeonatoClientAppId && i.Status == StatusConvite.Pendente.ToString()).ToListAsync();
+        public Task<List<Inscricao>> ObterInscricoesPendentesPorCampeonatoAsync(Guid campeonatoClientAppId) => FiltrarAsync<Inscricao>(i => i.CampeonatoClientAppId == campeonatoClientAppId && i.Status == StatusConvite.Pendente.ToString());
         public Task<int> AtualizarInscricaoAsync(Inscricao inscricao) => _database.UpdateAsync(inscricao);
 
 
@@ -291,7 +283,7 @@ namespace ArenaVirtual.Services {
         public Task<int> AtualizarCampanhaPatrocinioAsync(CampanhaPatrocinio item) => _database.UpdateAsync(item);
         public Task<int> DeletarCampanhaPatrocinioAsync(CampanhaPatrocinio item) => _database.DeleteAsync(item);
         public async Task<List<PropostaPatrocinio>> ListarPropostasPatrocinioPorCampeonatoAsync(Guid campeonatoClientAppId) {
-            var campeonato = await _database.Table<Campeonato>().FirstOrDefaultAsync(c => c.ClientAppId == campeonatoClientAppId);
+            var campeonato = await PrimeiroAsync<Campeonato>(c => c.ClientAppId == campeonatoClientAppId);
 
             if (campeonato == null) {
                 //Debug.WriteLine($"[DB Patrocinio] Campeonato com ClientAppId {campeonatoClientAppId} não encontrado localmente.");
@@ -304,7 +296,7 @@ namespace ArenaVirtual.Services {
         }
         public async Task<List<PropostaPatrocinio>> ObterPatrociniosAtivosDoCampeonatoAsync(Guid campeonatoClientAppId) {
 
-            var campeonato = await _database.Table<Campeonato>().FirstOrDefaultAsync(c => c.ClientAppId == campeonatoClientAppId);
+            var campeonato = await PrimeiroAsync<Campeonato>(c => c.ClientAppId == campeonatoClientAppId);
 
             if (campeonato == null) {
                 //System.Diagnostics.Debug.WriteLine($"[DB Patrocinio] Campeonato com ClientAppId {campeonatoClientAppId} não encontrado localmente.");
@@ -362,7 +354,7 @@ namespace ArenaVirtual.Services {
                             .FirstOrDefaultAsync();
         }
         public async Task<List<CampanhaPatrocinio>> ListarCampanhasPatrocinioPorCampeonatoAsync(Guid campeonatoClientAppId) {
-            var campeonato = await _database.Table<Campeonato>().FirstOrDefaultAsync(c => c.ClientAppId == campeonatoClientAppId);
+            var campeonato = await PrimeiroAsync<Campeonato>(c => c.ClientAppId == campeonatoClientAppId);
 
             if (campeonato == null) {
                 //Debug.WriteLine($"[DB Patrocinio] Campeonato com ClientAppId {campeonatoClientAppId} não encontrado localmente.");
@@ -501,9 +493,7 @@ namespace ArenaVirtual.Services {
         public Task<List<Jogo>> ListarJogosAsync() => _database.Table<Jogo>().ToListAsync();
         public Task<int> DeletarJogoAsync(Jogo item) => _database.DeleteAsync(item);
         public async Task<List<Jogo>> ObterJogosPorCampeonatoAsync(Guid campeonatoClientAppId) {
-            var todosOsJogos = await _database.Table<Jogo>()
-                .Where(j => j.CampeonatoClientAppId == campeonatoClientAppId)
-                .ToListAsync();
+            var todosOsJogos = await FiltrarAsync<Jogo>(j => j.CampeonatoClientAppId == campeonatoClientAppId);
             //System.Diagnostics.Debug.WriteLine($"[DB SERVICE - Jogo] Encontrados {todosOsJogos.Count} jogos totais no DB para o campeonato.");
            var jogosUnicos = todosOsJogos
                 .GroupBy(j => new {
@@ -519,9 +509,7 @@ namespace ArenaVirtual.Services {
         public async Task<int> SalvarJogoAsync(Jogo item) {
             // 1. Lógica de correção do CampeonatoId (MANTIDA)
             if (item.CampeonatoId == 0 && item.CampeonatoClientAppId != Guid.Empty) {
-                var campeonato = await _database.Table<Campeonato>()
-                                                .Where(c => c.ClientAppId == item.CampeonatoClientAppId)
-                                                .FirstOrDefaultAsync();
+                var campeonato = await PrimeiroAsync<Campeonato>(c => c.ClientAppId == item.CampeonatoClientAppId);
                 if (campeonato != null) {
                     item.CampeonatoId = campeonato.Id;
                 }
@@ -575,7 +563,7 @@ namespace ArenaVirtual.Services {
         // --- MÉTODOS DE FAVORITOS ---
         public Task<int> InserirFavoritoAsync(UsuarioCampeonatoFavorito favorito) => _database.InsertAsync(favorito);
         public Task<int> DeletarFavoritoAsync(UsuarioCampeonatoFavorito favorito) => _database.DeleteAsync(favorito);
-        public Task<List<UsuarioCampeonatoFavorito>> ListarFavoritosPorUsuarioAsync(Guid usuarioClientAppId) => _database.Table<UsuarioCampeonatoFavorito>().Where(f => f.UsuarioClientAppId == usuarioClientAppId).ToListAsync();
+        public Task<List<UsuarioCampeonatoFavorito>> ListarFavoritosPorUsuarioAsync(Guid usuarioClientAppId) => FiltrarAsync<UsuarioCampeonatoFavorito>(f => f.UsuarioClientAppId == usuarioClientAppId);
         
         
         // --- MÉTODOS DE SINCRONIZAÇÃO ---
@@ -583,12 +571,31 @@ namespace ArenaVirtual.Services {
         // O sqlite-net 1.9.172 falha ao comparar Guid dentro de Where/FirstOrDefaultAsync
         // (erro "Object must implement IConvertible"). Esta busca lê a tabela e procura
         // em memória, evitando a tradução da consulta. Usado no caminho de sincronização.
+        // --- FILTRO EM MEMÓRIA ---
+        // sqlite-net não traduz comparações com Guid dentro do Where, então buscamos a tabela e filtramos na memória.
+        private async Task<List<T>> FiltrarAsync<T>(Func<T, bool> predicado) where T : class, new() {
+            var itens = await _database.Table<T>().ToListAsync();
+            return itens.Where(predicado).ToList();
+        }
+
+        private async Task<T?> PrimeiroAsync<T>(Func<T, bool> predicado) where T : class, new() {
+            return (await FiltrarAsync(predicado)).FirstOrDefault();
+        }
+
+        private async Task<int> DeletarFiltradoAsync<T>(Func<T, bool> predicado) where T : class, new() {
+            var itens = await FiltrarAsync(predicado);
+            foreach (var item in itens) {
+                await _database.DeleteAsync(item);
+            }
+            return itens.Count;
+        }
+
         private async Task<T?> ObterPorClientAppIdAsync<T>(Guid clientAppId) where T : ISyncable, new() {
             var itens = await _database.Table<T>().ToListAsync();
             return itens.FirstOrDefault(i => i.ClientAppId == clientAppId);
         }
         public Task<List<T>> GetUnsyncedItemsAsync<T>() where T : ISyncable, new() => _database.Table<T>().Where(i => !i.IsSynced).ToListAsync();
-        public Task<List<T>> GetItemsByClientAppIdsAsync<T>(HashSet<Guid> clientAppIds) where T : ISyncable, new() => _database.Table<T>().Where(i => clientAppIds.Contains(i.ClientAppId)).ToListAsync();
+        public Task<List<T>> GetItemsByClientAppIdsAsync<T>(HashSet<Guid> clientAppIds) where T : ISyncable, new() => FiltrarAsync<T>(i => clientAppIds.Contains(i.ClientAppId));
         public async Task UpdateIdAndMarkAsSyncedAsync<T>(T item, int serverId) where T : ISyncable, new() {
             var existingItem = await ObterPorClientAppIdAsync<T>(item.ClientAppId);
             if (existingItem != null) {
@@ -657,6 +664,10 @@ namespace ArenaVirtual.Services {
                 existing.Peso = dto.Peso ?? pesoPadrao; 
                 existing.Altura = dto.Altura ?? alturaPadrao; 
                 existing.FaixaOrcamentoPatrocinio = dto.FaixaOrcamentoPatrocinio ?? string.Empty;
+
+                if (!string.IsNullOrWhiteSpace(dto.SenhaHash) && dto.SenhaHash != "not_available") {
+                    existing.SenhaHash = dto.SenhaHash;
+                }
 
                 if (dto.TimeId.HasValue && dto.TimeId > 0) {
                     var time = await _database.Table<Time>().FirstOrDefaultAsync(t => t.IdServidor == dto.TimeId.Value);

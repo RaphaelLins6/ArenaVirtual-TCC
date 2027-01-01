@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Linq;
 using ArenaVirtual.DTOs;
+using Microsoft.Maui.Storage;
 
 namespace ArenaVirtual.Services {
     public class UsuarioService(
@@ -64,6 +65,41 @@ namespace ArenaVirtual.Services {
         //        UpdatedAt = DateTime.UtcNow 
         //    };
         //}
+
+        // Valida a senha na API. Se der certo, sincroniza para baixar o usuário e o hash.
+        public async Task<Usuario?> AutenticarOnline(string email, string senha) {
+            var resposta = await _apiService.PostAsync<LoginResponseDto>("api/auth/login", new { Email = email, Senha = senha });
+            if (resposta == null) {
+                return null;
+            }
+
+            try {
+                await _syncService.SyncAsync(new Progress<string>());
+            } catch (Exception ex) {
+                System.Diagnostics.Debug.WriteLine($"[UsuarioService] Sync pós-login falhou: {ex.Message}");
+            }
+
+            var usuario = await _databaseService.ObterUsuarioPorEmailAsync(email);
+
+            if (usuario == null) {
+                // Usuário criado antes da última sincronização deste aparelho: a sincronização incremental
+                // não o traz. Zera a data e baixa tudo de novo.
+                Preferences.Remove("LastSyncTime_v2");
+                try {
+                    await _syncService.SyncAsync(new Progress<string>());
+                } catch (Exception ex) {
+                    System.Diagnostics.Debug.WriteLine($"[UsuarioService] Sync completo pós-login falhou: {ex.Message}");
+                }
+                usuario = await _databaseService.ObterUsuarioPorEmailAsync(email);
+            }
+
+            if (usuario != null && !string.IsNullOrWhiteSpace(resposta.SenhaHash)) {
+                // A API só devolve o hash depois de confirmar a senha. Guardamos para o login offline.
+                usuario.SenhaHash = resposta.SenhaHash;
+                await _databaseService.SalvarUsuarioAsync(usuario);
+            }
+            return usuario;
+        }
 
         public async Task<Usuario?> AutenticarOffline(string email, string senha) {
             try {

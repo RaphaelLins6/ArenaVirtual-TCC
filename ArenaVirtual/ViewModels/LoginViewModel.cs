@@ -42,55 +42,28 @@ namespace ArenaVirtual.ViewModels {
             IsBusy = true;
 
             try {
-                bool forcarModoOfflineParaTeste = true; 
-
-                if (IsOffline || forcarModoOfflineParaTeste) {
-                    //Debug.WriteLine("[LoginViewModel] Modo offline detectado. Tentando autenticação local...");
-                    var usuarioOffline = await usuarioService.AutenticarOffline(Email, Senha);
-                    if (usuarioOffline != null) {
-                        SessaoService.Instancia.Login(usuarioOffline);
-                        App.CurrentUser = usuarioOffline;
-                        //Debug.WriteLine($"[LoginViewModel] Login offline OK. Usuário: {usuarioOffline.Email}, ID: {usuarioOffline.ClientAppId}");
+                // 1) Online primeiro: a API valida a senha e a sincronização baixa o usuário.
+                if (!IsOffline) {
+                    var usuarioOnline = await usuarioService.AutenticarOnline(Email, Senha);
+                    if (usuarioOnline != null) {
+                        SessaoService.Instancia.Login(usuarioOnline);
+                        App.CurrentUser = usuarioOnline;
                         Application.Current.MainPage = new AppShell(App.CurrentUser, serviceProvider);
-                        return;
-                    } else {
-                        //Debug.WriteLine("[LoginViewModel] Nenhuma credencial encontrada offline.");
-                        await alertService.DisplayAlert("Erro", "Você está offline e não foi possível encontrar suas credenciais no dispositivo. Tente se conectar à internet.", "OK");
                         return;
                     }
                 }
 
-                // Se forcarModoOfflineParaTeste é TRUE, o código abaixo nunca será executado
-
-                //Debug.WriteLine("[LoginViewModel] Tentando autenticação online...");
-                //var usuario = await usuarioService.Autenticar(Email, Senha); // <-- Este método será ignorado ou comentado
-
-                // ... (Restante da lógica de autenticação online e sincronização) ...
-
-                //if (usuario == null) {
-                //    //Debug.WriteLine("[LoginViewModel] Autenticação falhou. Usuário nulo.");
-                //    await alertService.DisplayAlert("Erro", "E-mail ou senha inválidos.", "OK");
-                //    return;
-                //}
-
-                //SessaoService.Instancia.Login(usuario);
-
-                // 🚨 NOTA: Se você comentar o método Autenticar, lembre-se de que a sincronização não
-                // poderá ser feita aqui, pois 'usuario' será nulo ou o token estará faltando.
-                // O login offline puro deve levar à AppShell imediatamente.
-
-                await syncService.SyncAsync(null);
-                //Debug.WriteLine("[LoginViewModel] Sincronização concluída.");
-
-                App.CurrentUser = await usuarioService.GetUsuarioByEmailAsync(Email);
-
-                if (App.CurrentUser == null || App.CurrentUser.Id == 0) {
-                    throw new Exception("Falha na sincronização do usuário.");
+                // 2) Offline: sem conexão, ou a API recusou. Valida pelo hash salvo no dispositivo.
+                var usuarioOffline = await usuarioService.AutenticarOffline(Email, Senha);
+                if (usuarioOffline != null) {
+                    SessaoService.Instancia.Login(usuarioOffline);
+                    App.CurrentUser = usuarioOffline;
+                    Application.Current.MainPage = new AppShell(App.CurrentUser, serviceProvider);
+                    return;
                 }
 
-                SessaoService.Instancia.Login(App.CurrentUser);
-
-                Application.Current.MainPage = new AppShell(App.CurrentUser, serviceProvider);
+                await alertService.DisplayAlert("Erro", "E-mail ou senha inválidos. Sem internet, só funciona com login feito antes neste dispositivo.", "OK");
+                return;
 
             } catch (Exception ex) {
                 //Debug.WriteLine($"[LoginViewModel] Erro no processo de login/sincronização: {ex}");

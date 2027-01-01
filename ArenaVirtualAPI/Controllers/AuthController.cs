@@ -5,6 +5,11 @@ using ArenaVirtualAPI.Data;
 using System.Threading.Tasks;
 
 namespace ArenaVirtualAPI.Controllers {
+    // Resposta do login: o usuário mais o hash (só entregue após a senha ser confirmada)
+    public class LoginResultDto : UsuarioReadDto {
+        public string SenhaHash { get; set; } = string.Empty;
+    }
+
     [ApiController]
     [Route("api/[controller]")]
     public class AuthController : ControllerBase {
@@ -13,15 +18,21 @@ namespace ArenaVirtualAPI.Controllers {
         public AuthController(ApiDbContext context) => _context = context;
 
         [HttpPost("login")]
-        public async Task<ActionResult<UsuarioReadDto>> Login([FromBody] LoginDto dto) {
+        public async Task<ActionResult<LoginResultDto>> Login([FromBody] LoginDto dto) {
             var user = await _context.Usuarios.FirstOrDefaultAsync(u => u.Email == dto.Email);
             if (user == null) return Unauthorized("Credenciais inválidas.");
 
-            //var ok = BCrypt.Net.BCrypt.Verify(dto.Senha, user.SenhaHash);
-            //if (!ok) return Unauthorized("Credenciais inválidas.");
+            bool ok;
+            try {
+                ok = BCrypt.Net.BCrypt.Verify(dto.Senha, user.SenhaHash);
+            } catch {
+                // Hash inválido no banco (ex.: "not_available") ou senha nula
+                ok = false;
+            }
+            if (!ok) return Unauthorized("Credenciais inválidas.");
 
-            // retorna o usuário (sem SenhaHash)
-            return Ok(new UsuarioReadDto {
+            // senha confirmada acima: devolve o usuário e o hash, só para este login
+            return Ok(new LoginResultDto {
                 Id = user.Id,
                 Nome = user.Nome,
                 Email = user.Email,
@@ -45,7 +56,8 @@ namespace ArenaVirtualAPI.Controllers {
                 FaixaOrcamentoPatrocinio = user.FaixaOrcamentoPatrocinio,
 
                 // CORREÇÃO: Usa a propriedade TimeClientAppId
-                TimeClientAppId = (Guid)user.TimeClientAppId
+                TimeClientAppId = user.TimeClientAppId ?? Guid.Empty,
+                SenhaHash = user.SenhaHash
             });
         }
     }

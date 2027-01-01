@@ -69,7 +69,20 @@
                             </SolidColorBrush.Color>
                         </SolidColorBrush>
                     </Ellipse.Fill>
-                    <Ellipse.Triggers />
+                    <Ellipse.Triggers>
+                        <DataTrigger
+                            Binding="{Binding IsOffline}"
+                            TargetType="Ellipse"
+                            Value="False">
+                            <Setter Property="Fill" Value="Green" />
+                        </DataTrigger>
+                        <DataTrigger
+                            Binding="{Binding IsOffline}"
+                            TargetType="Ellipse"
+                            Value="True">
+                            <Setter Property="Fill" Value="Red" />
+                        </DataTrigger>
+                    </Ellipse.Triggers>
                 </Ellipse>
 
             </HorizontalStackLayout>

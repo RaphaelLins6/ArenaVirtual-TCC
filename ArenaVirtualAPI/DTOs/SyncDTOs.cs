@@ -74,6 +74,7 @@ namespace ArenaVirtualAPI.DTOs {
         public Guid? TimeClientAppId { get; set; }
         public DateTime UpdatedAt { get; set; }
         public bool IsSynced { get; set; }
+        public string? SenhaHash { get; set; }
     }
 
     public class CampeonatoSyncDto : ISyncableDto {
