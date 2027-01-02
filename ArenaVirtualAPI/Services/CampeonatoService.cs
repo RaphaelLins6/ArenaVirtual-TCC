@@ -91,6 +91,19 @@ public class CampeonatoService : IBackendService<Campeonato, CampeonatoSyncDto> 
                 idMapping[existingItem.ClientAppId] = existingItem.Id;
             }
         }
+
+        // Salva os novos campeonatos para que recebam o Id real do banco antes
+        // de outras entidades (ex.: Jogo) dependerem deles.
+        await _context.SaveChangesAsync();
+
+        // Recalcula o mapeamento com os Ids gerados pelo banco
+        foreach (var dto in items) {
+            var salvo = await _context.Campeonatos.AsNoTracking()
+                .FirstOrDefaultAsync(c => c.ClientAppId == dto.ClientAppId);
+            if (salvo != null) {
+                idMapping[dto.ClientAppId] = salvo.Id;
+            }
+        }
         return idMapping;
     }
 
