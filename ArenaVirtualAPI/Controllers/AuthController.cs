@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using ArenaVirtualAPI.DTOs;
 using ArenaVirtualAPI.Data;
+using ArenaVirtualAPI.Services;
 using System.Threading.Tasks;
 
 namespace ArenaVirtualAPI.Controllers {
