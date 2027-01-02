@@ -6,6 +6,7 @@ using ArenaVirtualAPI.Models;
 namespace ArenaVirtualAPI.Controllers;
 
 [ApiController]
+[Microsoft.AspNetCore.Authorization.Authorize]
 [Route("api/[controller]")]
 public class CampeonatosController : ControllerBase {
     private readonly ApiDbContext _db;

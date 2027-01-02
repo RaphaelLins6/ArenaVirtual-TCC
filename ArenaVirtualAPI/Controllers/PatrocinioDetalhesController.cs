@@ -7,6 +7,7 @@ using System;
 
 namespace ArenaVirtualAPI.Controllers {
     [ApiController]
+    [Microsoft.AspNetCore.Authorization.Authorize]
     [Route("api/[controller]")]
     // Injeta o serviço de agregação
     public class PatrocinioDetalhesController(IPatrocinioDetalheService detalheService) : ControllerBase {

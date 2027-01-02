@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 
 [ApiController]
+[Microsoft.AspNetCore.Authorization.Authorize]
 [Route("api/[controller]")]
 public class DataController : ControllerBase {
     private readonly BackendSyncService _backendSyncService;

@@ -9,6 +9,7 @@ using System;
 
 namespace ArenaVirtualAPI.Controllers {
     [ApiController]
+    [Microsoft.AspNetCore.Authorization.Authorize]
     [Route("api/[controller]")]
     // Injeta o serviço de sincronização
     public class PropostasPatrocinioController(

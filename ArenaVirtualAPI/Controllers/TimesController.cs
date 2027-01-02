@@ -9,6 +9,7 @@ using System.Collections.Generic;
 namespace ArenaVirtualAPI.Controllers;
 
 [ApiController]
+[Microsoft.AspNetCore.Authorization.Authorize]
 [Route("api/[controller]")]
 public class TimesController(ApiDbContext db) : ControllerBase {
     private readonly ApiDbContext _db = db;

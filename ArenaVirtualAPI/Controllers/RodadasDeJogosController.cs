@@ -5,6 +5,7 @@ using ArenaVirtualAPI.DTOs;
 
 namespace ArenaVirtualAPI.Controllers {
     [ApiController]
+    [Microsoft.AspNetCore.Authorization.Authorize]
     [Route("api/[controller]")]
     public class RodadasDeJogosController(
         IRodadaDeJogosService rodadaService) : ControllerBase {

@@ -4,6 +4,8 @@ using ArenaVirtualAPI.Services;
 using ArenaVirtualAPI.DTOs;
 using Microsoft.OpenApi.Models;
 using ArenaVirtualAPI.Models;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,8 +25,23 @@ builder.Services.AddDbContext<ApiDbContext>(options =>
                 errorCodesToAdd: null);
         }));
 
-builder.Services.AddAuthentication();
+// JWT: a API so aceita token assinado com a chave Jwt__Key (falha no start se ela faltar)
+var chaveJwt = JwtOpcoes.CriarChave(builder.Configuration);
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(opcoes => {
+        opcoes.TokenValidationParameters = new TokenValidationParameters {
+            ValidateIssuer = true,
+            ValidIssuer = JwtOpcoes.Issuer,
+            ValidateAudience = true,
+            ValidAudience = JwtOpcoes.Audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = chaveJwt,
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromMinutes(1)
+        };
+    });
 builder.Services.AddAuthorization();
+builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddSwaggerGen(c => {

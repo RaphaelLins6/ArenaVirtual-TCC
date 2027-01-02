@@ -8,14 +8,19 @@ namespace ArenaVirtualAPI.Controllers {
     // Resposta do login: o usuário mais o hash (só entregue após a senha ser confirmada)
     public class LoginResultDto : UsuarioReadDto {
         public string SenhaHash { get; set; } = string.Empty;
+        public string Token { get; set; } = string.Empty;
     }
 
     [ApiController]
     [Route("api/[controller]")]
     public class AuthController : ControllerBase {
         private readonly ApiDbContext _context;
+        private readonly JwtTokenService _jwt;
 
-        public AuthController(ApiDbContext context) => _context = context;
+        public AuthController(ApiDbContext context, JwtTokenService jwt) {
+            _context = context;
+            _jwt = jwt;
+        }
 
         [HttpPost("login")]
         public async Task<ActionResult<LoginResultDto>> Login([FromBody] LoginDto dto) {
@@ -57,7 +62,8 @@ namespace ArenaVirtualAPI.Controllers {
 
                 // CORREÇÃO: Usa a propriedade TimeClientAppId
                 TimeClientAppId = user.TimeClientAppId ?? Guid.Empty,
-                SenhaHash = user.SenhaHash
+                SenhaHash = user.SenhaHash,
+                Token = _jwt.GerarToken(user)
             });
         }
     }

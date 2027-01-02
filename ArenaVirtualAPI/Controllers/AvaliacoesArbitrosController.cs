@@ -9,6 +9,7 @@ using System;
 
 namespace ArenaVirtualAPI.Controllers {
     [ApiController]
+    [Microsoft.AspNetCore.Authorization.Authorize]
     [Route("api/[controller]")]
     public class AvaliacoesArbitrosController(IAvaliacaoArbitroService avaliacaoService) : ControllerBase {
         private readonly IAvaliacaoArbitroService _avaliacaoService = avaliacaoService;

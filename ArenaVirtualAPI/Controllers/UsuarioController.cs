@@ -7,19 +7,10 @@ using ArenaVirtualAPI.Models;
 
 namespace ArenaVirtualAPI.Controllers {
     [ApiController]
+    [Microsoft.AspNetCore.Authorization.Authorize]
     [Route("api/[controller]")]
     public class UsuariosController(ApiDbContext context) : ControllerBase {
         private readonly ApiDbContext _context = context;
-
-        // GET: api/usuarios
-        [HttpGet]
-        public async Task<ActionResult<IEnumerable<UsuarioReadDto>>> GetUsuarios() {
-            var usuarios = await _context.Usuarios
-                .Include(u => u.Time) // <-- CORREÇÃO: Adicionando o carregamento do relacionamento
-                .AsNoTracking()
-                .ToListAsync();
-            return Ok(usuarios.Select(MapToReadDto));
-        }
 
         // GET: api/usuarios/5
         [HttpGet("{id:int}")]
