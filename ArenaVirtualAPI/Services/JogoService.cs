@@ -24,12 +24,43 @@ namespace ArenaVirtualAPI.Services {
                 var existingItem = await _context.Jogos.FirstOrDefaultAsync(j => j.ClientAppId == dto.ClientAppId);
 
                 if (existingItem == null) {
+                    // Resolve as FKs (int) pelos ClientAppIds ja salvos no banco.
+                    // Sem isso o Jogo era inserido com Id 0 e violava a FK.
+                    var campeonatoId = await _context.Campeonatos.AsNoTracking()
+                        .Where(c => c.ClientAppId == dto.CampeonatoClientAppId)
+                        .Select(c => (int?)c.Id).FirstOrDefaultAsync();
+                    var timeAId = await _context.Time.AsNoTracking()
+                        .Where(t => t.ClientAppId == dto.TimeAClientAppId)
+                        .Select(t => (int?)t.Id).FirstOrDefaultAsync();
+                    var timeBId = await _context.Time.AsNoTracking()
+                        .Where(t => t.ClientAppId == dto.TimeBClientAppId)
+                        .Select(t => (int?)t.Id).FirstOrDefaultAsync();
+                    int? arbitroId = null;
+                    if (dto.ArbitroClientAppId.HasValue) {
+                        arbitroId = await _context.Usuarios.AsNoTracking()
+                            .Where(u => u.ClientAppId == dto.ArbitroClientAppId.Value)
+                            .Select(u => (int?)u.Id).FirstOrDefaultAsync();
+                    }
+
+                    if (campeonatoId == null || timeAId == null || timeBId == null) {
+                        _logger.LogWarning("[JogoService] Jogo {ClientAppId} ignorado: campeonato ou time ainda nao existe no servidor.", dto.ClientAppId);
+                        continue;
+                    }
+
                     var newItem = new Jogo {
                         ClientAppId = dto.ClientAppId,
                         DataHora = dto.DataHora,
-                        Local = dto.Local,
+                        Local = dto.Local ?? string.Empty,
                         PlacarA = dto.PlacarA,
                         PlacarB = dto.PlacarB,
+                        CampeonatoId = campeonatoId.Value,
+                        CampeonatoClientAppId = dto.CampeonatoClientAppId,
+                        TimeAId = timeAId.Value,
+                        TimeAClientAppId = dto.TimeAClientAppId,
+                        TimeBId = timeBId.Value,
+                        TimeBClientAppId = dto.TimeBClientAppId,
+                        ArbitroId = arbitroId,
+                        ArbitroClientAppId = dto.ArbitroClientAppId,
                         IsSynced = true,
                         UpdatedAt = DateTime.UtcNow
                     };
