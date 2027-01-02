@@ -3,7 +3,9 @@ using ArenaVirtual.Models;
 using System;
 using System.Collections;
 using System.Diagnostics;
+using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -13,10 +15,13 @@ namespace ArenaVirtual.Services {
     public class ApiService {
         private readonly HttpClient _httpClient;
 
-        // Teste local: API rodando no PC com "dotnet run" (porta 5067).
-        // Quando for publicar, trocar pela URL da API hospedada (ex.: Railway ou Render).
-        // URL antiga do Azure: https://arenavirtualapi-cvghgbcgdqfbdhha.canadacentral-01.azurewebsites.net/
+        // Debug: API rodando no PC com "dotnet run" (porta 5067).
+        // Release: API publicada no Railway.
+#if DEBUG
         private const string BaseUrl = "http://localhost:5067/";
+#else
+        private const string BaseUrl = "https://arenavirtual-tcc-production.up.railway.app/";
+#endif
 
         public ApiService() {
             Console.WriteLine($"[ApiService] Usando API: {BaseUrl}");
@@ -30,20 +35,28 @@ namespace ArenaVirtual.Services {
             Console.WriteLine($"[ApiService] Base URL configurada: {_httpClient.BaseAddress}");
         }
 
+        // Aplica o token salvo (Bearer) em toda chamada. Sem token, envia sem cabecalho de autorizacao.
+        private async Task AplicarTokenAsync() {
+            var token = await SessaoService.Instancia.ObterTokenAsync();
+            _httpClient.DefaultRequestHeaders.Authorization =
+                string.IsNullOrEmpty(token) ? null : new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        // 401 significa token expirado ou invalido: descarta para o app pedir login online de novo.
+        private static void TratarNaoAutorizado(HttpStatusCode status) {
+            if (status == HttpStatusCode.Unauthorized) {
+                SessaoService.Instancia.LimparToken();
+            }
+        }
+
         public async Task<T?> PostAsync<T>(string endpoint, object data) where T : class {
             try {
-                var url = endpoint;
                 var jsonContent = JsonSerializer.Serialize(data);
                 var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
 
-                if (!string.IsNullOrEmpty(SessaoService.Instancia.Token)) {
-                    _httpClient.DefaultRequestHeaders.Authorization =
-                        new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", SessaoService.Instancia.Token);
-                } else {
-                    _httpClient.DefaultRequestHeaders.Authorization = null;
-                }
-
-                var response = await _httpClient.PostAsync(url, content);
+                await AplicarTokenAsync();
+                var response = await _httpClient.PostAsync(endpoint, content);
+                TratarNaoAutorizado(response.StatusCode);
 
                 if (response.IsSuccessStatusCode) {
                     var jsonResponse = await response.Content.ReadAsStringAsync();
@@ -65,7 +78,10 @@ namespace ArenaVirtual.Services {
                 // A API exige o parâmetro lastSyncTime (DateTime obrigatório) na URL.
                 // Sem ele, a API responde 400 antes de executar o método.
                 var lastSyncTime = DateTime.UtcNow.AddYears(-10).ToString("o");
+
+                await AplicarTokenAsync();
                 var response = await _httpClient.PostAsJsonAsync($"api/data/sync?lastSyncTime={lastSyncTime}", data);
+                TratarNaoAutorizado(response.StatusCode);
                 response.EnsureSuccessStatusCode();
 
                 var responseContent = await response.Content.ReadAsStringAsync();
@@ -73,7 +89,7 @@ namespace ArenaVirtual.Services {
 
                 return JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, int>>>(
                     responseContent,
-                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true } 
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true }
                 );
             } catch (HttpRequestException ex) {
                 Console.WriteLine($"[ApiService] Falha na requisição (UPLOAD {typeName}): {ex.Message}");
@@ -86,7 +102,9 @@ namespace ArenaVirtual.Services {
 
         public async Task<UpdateResponse?> GetAllUpdatesAsync(DateTime lastSyncTime) {
             try {
+                await AplicarTokenAsync();
                 var response = await _httpClient.GetAsync($"api/data/updates?lastSyncTime={lastSyncTime:o}");
+                TratarNaoAutorizado(response.StatusCode);
                 response.EnsureSuccessStatusCode();
                 var jsonResponse = await response.Content.ReadAsStringAsync();
 

@@ -73,6 +73,11 @@ namespace ArenaVirtual.Services {
                 return null;
             }
 
+            // Guarda o token antes do sync, para as chamadas de sincronizacao ja sairem autenticadas.
+            if (!string.IsNullOrEmpty(resposta.Token)) {
+                await SessaoService.Instancia.DefinirTokenAsync(resposta.Token);
+            }
+
             try {
                 await _syncService.SyncAsync(new Progress<string>());
             } catch (Exception ex) {
