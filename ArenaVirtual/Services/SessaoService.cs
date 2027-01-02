@@ -1,6 +1,8 @@
 ﻿using ArenaVirtual.Models;
 using System.Diagnostics;
-using System.Threading.Tasks; 
+using System.Threading.Tasks;
+using Microsoft.Maui.Storage;
+
 
 namespace ArenaVirtual.Services {
     public class SessaoService {
@@ -32,7 +34,7 @@ namespace ArenaVirtual.Services {
         public void Logout() {
             //Debug.WriteLine($"[SessaoService] Logout chamado. Usuário anterior: {(_usuarioAtual == null ? "NULL" : _usuarioAtual.Email)}");
             _usuarioAtual = null;
-            this.Token = string.Empty; 
+            LimparToken();
         }
 
         public bool EstaLogado {
@@ -44,6 +46,27 @@ namespace ArenaVirtual.Services {
 
         public void SetUsuarioAtual(Usuario usuario) {
             _usuarioAtual = usuario;
+        }
+
+        public const string ChaveToken = "jwt_token";
+
+        // Guarda o token no armazenamento seguro do aparelho (sobrevive a reinicio do app).
+        public async Task DefinirTokenAsync(string token) {
+            Token = token;
+            await SecureStorage.Default.SetAsync(ChaveToken, token);
+        }
+
+        // Usa o token da memoria; se nao houver, carrega do armazenamento seguro.
+        public async Task<string> ObterTokenAsync() {
+            if (string.IsNullOrEmpty(Token)) {
+                Token = await SecureStorage.Default.GetAsync(ChaveToken) ?? string.Empty;
+            }
+            return Token;
+        }
+
+        public void LimparToken() {
+            Token = string.Empty;
+            SecureStorage.Default.Remove(ChaveToken);
         }
 
         public async Task<Time?> GetTimeAtualAsync() {
